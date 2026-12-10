@@ -71,6 +71,8 @@ python office.py --root D:/somewhere/.claude/projects --user VSM
 - 채팅 옆 **Claude Office** 패널: 3D 사무실 주소와 상태, 지금 일하는 사람(방 · 하는 일), 최근 활동 4줄 (글자만)
 - `/office`: 패널을 열고 3D 사무실을 브라우저에 다시 엶 (데스크톱 앱에서는 앱의 브라우저 창에 주소를 넣어 채팅 옆에 둘 수 있음)
 - 파이썬(`python3` · `python` · `py` 중 있는 것)이 필요합니다. 클라우드 세션에서는 `/office` 가 아래 **웹 사무실** 링크를 줍니다
+- **자동 업데이트**: 이 마켓플레이스는 기본으로 꺼져 있습니다. `/plugin` → **Marketplaces** → `office-mods` → auto-update 를 켜면 새 버전이 나왔을 때 알아서 받고, `/reload-plugins` 나 다음 실행 때 적용됩니다
+  - 지금 바로 올리기: `claude plugin marketplace update office-mods` 후 `claude plugin update agent-office@office-mods`
 - 패널 안에 3D 를 그대로 넣지 않는 이유: mod 패널은 스크립트를 실행하지 않아 WebGL 을 그릴 수 없습니다
 
 ## 클라우드 세션도 보기 (선택)
@@ -107,7 +109,7 @@ claude.ai/code 의 클라우드 세션은 기록이 클라우드에 있어 그�
    - **저장소 하나만**: 그 저장소의 `.claude/settings.json` 에 추가하고 커밋
    ```json
    {
-     "extraKnownMarketplaces": { "office-mods": { "source": { "source": "github", "repo": "menonng/claudeOffice" } } },
+     "extraKnownMarketplaces": { "office-mods": { "source": { "source": "github", "repo": "menonng/claudeOffice" }, "autoUpdate": true } },
      "enabledPlugins": { "agent-office@office-mods": true }
    }
    ```
