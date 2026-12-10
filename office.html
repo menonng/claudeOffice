@@ -208,7 +208,8 @@ const BASE_SLOTS={
   elevator:[[1.6,8.5,E],[2.5,7.8,E],[2.5,9.2,E]],
 };
 const ELEV={x:0.45,y:8.5}, USER_SEAT={x:12.5,y:10.7};
-let SLOTS={},MASCOT_SLOTS={};   // 테마마다 가구 배치가 달라서, 사무실을 지을 때 정함
+let SLOTS={},MASCOT_SLOTS={},EXTRA={},MASCOT_EXTRA={};   // 테마마다 가구 배치가 달라서, 사무실을 지을 때 정함 (EXTRA: 자리가 모자랄 때 설 곳)
+let LOUNGE_MID={x:3.6,y:13.4};
 
 // ───────── 테마: 🪵 목재 · 🛋️ 안락 · 🎄 크리스마스 (하나씩 켜고 끄며, 함께 켜도 됨) ─────────
 // 바닥 · 벽 · 칸막이 · 가구 배치까지 바뀜. 겹치면 배치는 안락 > 목재 > 기본, 조명은 안락 > 목재 > 크리스마스 > 기본
@@ -571,7 +572,7 @@ function buildMeeting(){
     else{sofa(0.4,2.35,0.9,2.5,'x+','#a0603e');}
     for(const [x,y,a] of [[6.0,2.9,W],[6.0,4.3,W],[2.3,6.05,N],[3.5,6.05,N]])place('armchair',x,y,{w:1.05,rot:a,block:true});
     lowTable(2.75,3.0,1.7,1.0);
-    box(2.95,3.2,0.45,0.32,0.03,'#2a2d3d',0.43);box(3.6,3.3,0.4,0.3,0.01,'#ffffff',0.43);cyl(4.15,3.75,0.05,0.09,'#ffffff',0.43);cyl(3.2,3.78,0.05,0.09,PAL.orange,0.43);
+    box(2.95,3.2,0.45,0.32,0.03,'#2a2d3d',0.43);if(!TH.xmas)box(3.6,3.3,0.4,0.3,0.01,'#ffffff',0.43);cyl(4.15,3.75,0.05,0.09,'#ffffff',0.43);cyl(3.2,3.78,0.05,0.09,PAL.orange,0.43);   // 크리스마스엔 종이 자리에 케이크
     floorLamp(6.35,0.75);plant(0.6,6.35);
     SLOTS.meeting=[[1.3,3.0,E,1],[1.3,4.2,E,1],[3.0,1.3,S,1],[4.2,1.3,S,1],[5.75,2.9,W,1],[5.75,4.3,W,1],[2.3,5.75,N,1],[3.5,5.75,N,1]];
     return;}
@@ -809,7 +810,7 @@ function buildXmas(){
   ANIM.push(t=>{cars.forEach((g,i)=>{if(!g)return;const a=t*0.45-i*0.43;g.position.set(tx+Math.cos(a)*1.06,0.03,ty+Math.sin(a)*1.06);g.rotation.y=-a-PI/2;});});
   garlands();
   // 회의실: 케이크
-  cake(...(TH.cozy?[3.6,3.55,0.43]:TH.wood?[3.5,3.6,0.77]:[3.6,3.45,0.78]));
+  cake(...(TH.cozy?[3.8,3.42,0.43]:TH.wood?[3.2,2.9,0.77]:[4.3,3.05,0.78]));   // 탁자 위 노트북 · 종이와 안 겹치는 곳
   // 벽난로 양말 · 리스
   if(TH.cozy){[[12.9,'sockR'],[13.6,'sockG'],[14.3,'sockR']].forEach(([y,k])=>place(k,0.88,y,{h:0.42,rot:E,z:0.86}));place('wreath',0.52,13.6,{h:0.62,rot:E,z:1.95,parent:ext.x0});}
   place('wreath',3.5,0.1,{h:0.55,rot:S,z:2.4,parent:ext.z0});place('wreath',10.5,0.1,{h:0.5,rot:S,z:2.45,parent:ext.z0});
@@ -882,10 +883,30 @@ function clearSpot(x,y,r,own){if(x<r||y<r||x>GW-r||y>GH-r)return false;
   if(SOLID.some(([bx,by,bw,bd])=>x>bx-r&&x<bx+bw+r&&y>by-r&&y<by+bd+r))return false;
   if(CHAIRS.some((ch,i)=>i!==own&&Math.hypot(ch.x-x,ch.y-y)<r+0.25))return false;
   return !SEGS.some(sg=>segDist(x,y,sg)<r);}
-function mascotSpot(x,y){const own=CHAIRS.findIndex(ch=>Math.hypot(ch.x-x,ch.y-y)<0.35);
-  for(let d=0;d<=2.4;d+=0.1)for(let k=0;k<(d?32:1);k++){const a=k/32*2*PI,nx=x+Math.cos(a)*d,ny=y+Math.sin(a)*d;
-    if(clearSpot(nx,ny,CLAWD_R,own))return [nx,ny,own];}
-  return [x,y,own];}
+// 그 방 안에서만(벽 너머 · 방 밖으로 안 나감), 앞서 정한 Clawd 들과 sep 이상 떨어진 곳
+const SEP=1.05;
+function findSpot(x,y,r,own,R,taken,sep){
+  for(let d=0;d<=3.2;d+=0.1)for(let k=0;k<(d?36:1);k++){const a=k/36*2*PI,nx=x+Math.cos(a)*d,ny=y+Math.sin(a)*d;
+    if(R&&(nx<R.x+0.3||nx>R.x+R.w-0.3||ny<R.y+0.3||ny>R.y+R.d-0.3))continue;
+    if(taken.some(([tx,ty])=>Math.hypot(tx-nx,ty-ny)<sep))continue;
+    if(d&&wallBetween(x,y,nx,ny))continue;
+    if(clearSpot(nx,ny,r,own))return [nx,ny];}
+  return null;}
+// 소파 · 안락의자로 찬 방(안락 회의실 · 라운지 등)은 팔 반경을 조금씩 줄여 다시 찾음
+function mascotSlots(room,list,bounded=true){const R=bounded?ROOMS[room]:null,taken=[];
+  return list.map(s=>{const own=CHAIRS.findIndex(ch=>Math.hypot(ch.x-s[0],ch.y-s[1])<0.35);let p=null;
+    for(const r of [CLAWD_R,0.74,0.62]){p=findSpot(s[0],s[1],r,own,R,taken,Math.max(0.8,SEP*r/CLAWD_R));if(p)break;}
+    p??=[s[0],s[1]];taken.push(p);return [p[0],p[1],s[2],0,own];});}
+// 자리보다 사람이 많을 때 설 곳: 방 안 빈 바닥에서 자리 · 서로와 떨어진 곳, 자리들 가운데에 가까운 순
+// levels: [반경, 간격] — 앞의 기준으로 모자라면 좁혀 가며 더 찾음
+function extraSpots(room,list,levels,n=8){const R=ROOMS[room];if(!R||!list.length)return [];
+  const cx=list.reduce((a,s)=>a+s[0],0)/list.length,cy=list.reduce((a,s)=>a+s[1],0)/list.length,taken=list.map(s=>[s[0],s[1]]),out=[],cand=[];
+  for(let x=R.x+0.4;x<=R.x+R.w-0.4;x+=0.25)for(let y=R.y+0.4;y<=R.y+R.d-0.4;y+=0.25)cand.push([x,y,Math.hypot(x-cx,y-cy)]);
+  cand.sort((a,b)=>a[2]-b[2]);
+  for(const [r,sep] of levels)for(const [x,y] of cand){if(out.length>=n)return out;
+    if(taken.some(([tx,ty])=>Math.hypot(tx-x,ty-y)<sep)||!clearSpot(x,y,r,-1))continue;
+    out.push([x,y,faceTo(x,y,cx,cy),0,-1]);taken.push([x,y]);}
+  return out;}
 // 기본 라운지는 벽을 허문 넓은 바닥에 따로 (소파·스툴 자리는 Clawd 에게 좁음)
 const MASCOT_LOUNGE=[[1.9,14.2,E],[4.4,13.2,W],[5.1,11.9,S],[2.0,16.6,N],[3.6,17.4,N],[5.6,17.6,N]];
 
@@ -897,8 +918,11 @@ function segInter(ax,ay,bx,by,s){const cx=s.x0,cy=s.y0,dx=s.x1,dy=s.y1;const d=(
 const wallBetween=(ax,ay,bx,by)=>SEGS.some(s=>segInter(ax,ay,bx,by,s));
 // [x, y, 방향, 앉기(안 함), 치울 의자]
 function buildNav(){
-  const base=(TH.cozy||TH.wood)?SLOTS:{...SLOTS,lounge:MASCOT_LOUNGE};
-  MASCOT_SLOTS=Object.fromEntries(Object.entries(base).map(([k,l])=>[k,l.map(s=>{const [x,y,own]=mascotSpot(s[0],s[1]);return [x,y,s[2],0,own];})]));
+  const own=!(TH.cozy||TH.wood);   // 기본 라운지만 Clawd 자리를 따로 둠
+  MASCOT_SLOTS=Object.fromEntries(Object.entries(SLOTS).map(([k,l])=>[k,k==='lounge'&&own?mascotSlots(k,MASCOT_LOUNGE,false):mascotSlots(k,l)]));
+  EXTRA=Object.fromEntries(Object.entries(SLOTS).map(([k,l])=>[k,extraSpots(k,l,[[0.35,0.75],[0.3,0.55]])]));
+  MASCOT_EXTRA=Object.fromEntries(Object.entries(MASCOT_SLOTS).map(([k,l])=>[k,extraSpots(k,l,[[CLAWD_R,SEP],[0.74,0.9],[0.62,0.8]])]));
+  const L=SLOTS.lounge;if(L?.length)LOUNGE_MID={x:L.reduce((a,s)=>a+s[0],0)/L.length,y:L.reduce((a,s)=>a+s[1],0)/L.length};
   blocked.fill(0);edges.fill(0);
   for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const cx=(i+.5)*NC,cy=(j+.5)*NC;
     if(SOLID.some(([x,y,w,d])=>cx>x-0.12&&cx<x+w+0.12&&cy>y-0.12&&cy<y+d+0.12))blocked[j*NX+i]=1;
@@ -1099,9 +1123,10 @@ function pickSelected(){const ss=D.sessions;if(!ss.length){selected=null;return;
   if(!ss.some(s=>s.id===selected))selected=(ss.find(s=>s.present)||ss[0]).id;}
 // 자리: 방에 들어올 때 빈자리 중 하나를 무작위로 받고, 그 방에 있는 동안은 같은 자리
 const SEATS={}; // 방 → Map(직원 id → 자리 번호)
+// n: 자리 수 — 자리가 남으면 그중 무작위, 다 차면 그 뒤 번호(서 있을 곳)를 차례로
 function seatFor(room,id,n){const m=SEATS[room]||(SEATS[room]=new Map());if(m.has(id))return m.get(id);
-  const used=new Set(m.values()),free=[...Array(n).keys()].filter(i=>!used.has(i));
-  const idx=free.length?free[Math.floor(Math.random()*free.length)]:n+m.size;m.set(id,idx);return idx;}
+  const used=new Set(m.values()),free=[...Array(n).keys()].filter(i=>!used.has(i));let more=n;while(used.has(more))more++;
+  const idx=free.length?free[Math.floor(Math.random()*free.length)]:more;m.set(id,idx);return idx;}
 // force: 사무실을 다시 지었을 때(테마) 모두 자리로 바로
 function applySnapshot(msg,force=false){
   if(msg.now)serverOffset=msg.now*1000-Date.now();D=msg;userChar.data.name=msg.user||'나';
@@ -1111,8 +1136,11 @@ function applySnapshot(msg,force=false){
   for(const [room,m] of Object.entries(SEATS))for(const id of [...m.keys()])if(!visible.some(a=>a.id===id&&a.room===room))m.delete(id);
   const seen=new Set();
   for(const a of visible){seen.add(a.id);let c=chars.get(a.id);
-    const SL=mode==='mascot'?MASCOT_SLOTS:SLOTS,sl=SL[a.room]||SL.mydesk,i=seatFor(a.room,a.id,sl.length),s=sl[i%sl.length],lap=Math.floor(i/sl.length);
-    const tx=s[0]+lap*0.4,ty=s[1]+lap*0.4;
+    const SL=mode==='mascot'?MASCOT_SLOTS:SLOTS,sl=SL[a.room]||SL.mydesk,ex=SL[a.room]?(mode==='mascot'?MASCOT_EXTRA:EXTRA)[a.room]||[]:[],all=sl.length+ex.length,
+      i=seatFor(a.room,a.id,sl.length);
+    // 서 있을 곳까지 다 차면: 서 있을 곳(없으면 자리) 옆에 조금씩 비켜 섬 (가구 속으로 밀려 들어가지 않게 서 있을 곳 우선)
+    const pool=ex.length?ex:sl,k=i-all,s=i<sl.length?sl[i]:i<all?ex[i-sl.length]:pool[k%pool.length],lap=k<0?0:Math.min(3,Math.floor(k/pool.length)+1);
+    const tx=s[0]+lap*0.3*Math.cos(k*2.4),ty=s[1]+lap*0.3*Math.sin(k*2.4);
     if(!c){const seed=[...a.id].reduce((h,ch)=>(h*31+ch.charCodeAt(0))>>>0,7)%97;   // id 가 16진수가 아니어도(클라우드 r…) 같은 사람은 같은 모습
       const color=a.sub?SUB_COLORS[([...chars.values()].filter(x=>x.data.sub).length+seed)%SUB_COLORS.length]:PAL.blue;
       c={id:a.id,x:instant?tx:ELEV.x,y:instant?ty:ELEV.y,path:[],alpha:instant?1:0,color,hair:HAIRS[seed%HAIRS.length],seed,
@@ -1126,7 +1154,7 @@ function applySnapshot(msg,force=false){
   renderSide();
 }
 // Clawd 가 볼 곳: 일할 땐 가구 쪽으로 조금씩 흔들리며, 고민하면 두리번, 막히면 이쪽(카메라)을, 보고할 땐 나를, 라운지에선 서로를
-const CAMERA_FACE=PI/4,LOUNGE_MID={x:3.6,y:13.4};
+const CAMERA_FACE=PI/4;
 function clawdFace(c,t){const a=c.data,base=c.goal.a,s=c.seed;
   if(a.stuck)return CAMERA_FACE+Math.sin(t*1.3+s)*0.15;
   if(a.busy)return base+Math.sin(t*0.6+s)*0.7+Math.sin(t*0.23+s*2)*0.3;
@@ -1256,7 +1284,7 @@ document.getElementById('people').addEventListener('click',e=>{const p=e.target.
 glc.addEventListener('pointerdown',()=>{focusId=null;});
 setInterval(()=>{if(!focusId)return;const c=chars.get(focusId);if(!c){focusId=null;return;}
   target.x+=(c.x-target.x)*0.25;target.z+=(c.y-target.z)*0.25;target.y=0.8;updateCamera();},50);
-window.__office={scene,renderer,chars,camera,focusOn,TH,get MASCOT_SLOTS(){return MASCOT_SLOTS;},get SLOTS(){return SLOTS;},setTheme:(k,v)=>setTheme(k,v),get fx(){return fx;},view:(x,y,z)=>{userMoved=true;focusId=null;target.set(x,0.6,y);zoomLv=z;updateCamera();}};
+window.__office={scene,renderer,chars,camera,focusOn,TH,get MASCOT_SLOTS(){return MASCOT_SLOTS;},get SLOTS(){return SLOTS;},setTheme:(k,v)=>setTheme(k,v),get fx(){return fx;},dbg:{world,SOLID,SEGS,CHAIRS,ROOMS,astar,GW,GH,apply:(m,f)=>applySnapshot(m,f),get D(){return D;},get EXTRA(){return EXTRA;},get MASCOT_EXTRA(){return MASCOT_EXTRA;}},view:(x,y,z)=>{userMoved=true;focusId=null;target.set(x,0.6,y);zoomLv=z;updateCamera();}};
 
 // ───────── 사이드 패널 ─────────
 const $=id=>document.getElementById(id);
