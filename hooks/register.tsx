@@ -11,7 +11,7 @@ const PORT = '8765' // office.py 의 기본 포트
 const URL = `http://127.0.0.1:${PORT}`
 const CHECK_EVERY = 30_000 // 서버가 살아 있는지 (다른 세션이 띄운 서버가 꺼지면 이어받음)
 const DONE_TO_LOUNGE = 20_000 // 응답이 끝나고 라운지로 가기까지
-const SUB_LEAVE = 4_000 // 서브에이전트가 일을 마치고 퇴근하기까지
+const SUB_LEAVE = 8_000 // 서브에이전트가 일을 마치고(보고하고) 퇴근하기까지
 const LOG_KEEP = 40
 const THINK_TO_MEETING = 15_000 // 이만큼 넘게 고민하면 회의실로 (office.py 와 같은 규칙)
 const MEETING_THINKERS = 3 // 이만큼 이상 함께 고민하면 다 같이 회의실로
@@ -290,8 +290,9 @@ export const register: Register = on => {
         set(w, now, 'mydesk', 'talk', said ? '💬 ' + said : '💬 보고')
         if (said) log(o, now, w, short(e.answer, 110), 'say')
       } else {
-        set(w, now, 'elevator', 'rest', '👋 퇴근')
-        if (said) log(o, now, w, short(e.answer, 110), 'say')
+        // 서브에이전트: 맡긴 사람에게 보고하고 잠시 뒤 퇴근
+        set(w, now, 'mydesk', 'talk', '📨 보고 · ' + (said || '완료'))
+        log(o, now, w, '📨 보고 · ' + (short(e.answer, 100) || '완료'), 'say')
       }
     })
     if (agentId === undefined) {

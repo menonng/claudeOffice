@@ -40,11 +40,16 @@ aside{background:var(--card);border:1px solid var(--line);border-radius:14px;ove
 .live.on{color:var(--green)} .live.on i{background:var(--green);animation:pulse 1.6s infinite}
 @keyframes pulse{50%{opacity:.35}}
 .ctrl{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
-.ctrl button,.mode button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;
+.ctrl button,.mode button,.skin button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;
   width:34px;height:34px;font-size:16px;cursor:pointer;box-shadow:0 2px 8px rgba(20,24,50,.06)}
-.mode{position:absolute;right:12px;bottom:12px;display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
-.mode button{width:auto;height:30px;padding:0 12px;font-size:12px;font-weight:700;border:0;box-shadow:none;background:transparent;color:var(--muted)}
+.mode,.skin{position:absolute;right:12px;bottom:12px;display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
+.skin{bottom:54px}
+.mode button,.skin button{width:auto;height:30px;padding:0 12px;font-size:12px;font-weight:700;border:0;box-shadow:none;background:transparent;color:var(--muted)}
 .mode button.on{background:var(--blue);color:#fff}
+.skin button.on{background:var(--orange);color:#fff}
+/* 따뜻한 스킨: 무대 뒤 하늘도 노을빛 */
+:root[data-skin="warm"] .stage{background:linear-gradient(180deg,#fff4e4,#f7e2c8)}
+@media (prefers-color-scheme: dark){:root[data-skin="warm"] .stage{background:linear-gradient(180deg,#2e2219,#1f1712)}}
 .empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none}
 .empty div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;font-size:13px;line-height:1.6;text-align:center;color:var(--muted)}
 .empty.show{display:flex}
@@ -113,6 +118,7 @@ aside{background:var(--card);border:1px solid var(--line);border-radius:14px;ove
     <div class="top"><span class="fl" id="flNo">–</span><div><b id="flName">Claude Office</b><span id="flTitle">연결 중…</span></div></div>
     <div class="live" id="live"><i></i>LIVE</div>
     <div class="ctrl"><button id="zin" title="확대">＋</button><button id="zout" title="축소">－</button><button id="zfit" title="처음 시점">⌂</button></div>
+    <div class="skin"><button data-skin="base">☀️ 기본</button><button data-skin="warm">🌅 따뜻하게</button></div>
     <div class="mode"><button data-m="human">🧑 사람</button><button data-m="mascot">👾 Clawd</button></div>
     <div class="empty" id="empty"><div id="emptyMsg"></div></div>
   </div>
@@ -191,7 +197,7 @@ const glc=renderer.domElement;glc.id='gl';stage.prepend(glc);
 const ov=document.getElementById('ov'),octx=ov.getContext('2d');
 const scene=new THREE.Scene();
 const camera=new THREE.OrthographicCamera(-1,1,1,-1,-200,400);
-scene.add(new THREE.HemisphereLight('#ffffff','#b9bdd0',1.55));
+const hemi=new THREE.HemisphereLight('#ffffff','#b9bdd0',1.55);scene.add(hemi);
 const sun=new THREE.DirectionalLight('#fff6e8',2.1);
 // 햇빛은 개발실 창문(뒷벽, 북쪽)으로 들어옴 → 그림자는 창문 반대쪽(앞)으로 짐
 sun.position.set(GW*0.5+5,22,-17);sun.target.position.set(GW/2,0,GH/2);
@@ -783,6 +789,18 @@ function wrap(text,maxW,maxLines){const out=[];let line='';
   for(const ch of text){const tl=line+ch;if(octx.measureText(tl).width>maxW&&line){out.push(line);line=ch;if(out.length===maxLines)break;}else line=tl;}
   if(out.length<maxLines&&line)out.push(line);
   if(out.length===maxLines&&out.join('').length<text.length)out[maxLines-1]=out[maxLines-1].slice(0,-1)+'…';return out;}
+function chest(c){return scr(c.x,(c.sit?c.model.sitTop:c.model.top)*0.6,c.y);}
+function drawLink(from,to,kind,color,t,s){const g=octx,[x1,y1]=chest(from),[x2,y2]=chest(to);
+  const d=Math.hypot(x2-x1,y2-y1);if(d<4)return;
+  const mx=(x1+x2)/2,my=(y1+y2)/2-Math.min(80*s,d*0.22);  // 위로 살짝 휜 곡선
+  const loud=kind!=='work',back=kind==='report';
+  g.save();g.globalAlpha=(loud?0.95:0.6)*Math.min(from.alpha,to.alpha);g.strokeStyle=color;g.lineWidth=(loud?2.8:2)*s;g.lineCap='round';
+  g.setLineDash([7*s,6*s]);g.lineDashOffset=(back?1:-1)*t*26*s;
+  g.beginPath();g.moveTo(x1,y1);g.quadraticCurveTo(mx,my,x2,y2);g.stroke();g.setLineDash([]);
+  if(loud){const u=((t*0.55)%1),k=back?1-u:u,ix=(1-k)*(1-k)*x1+2*(1-k)*k*mx+k*k*x2,iy=(1-k)*(1-k)*y1+2*(1-k)*k*my+k*k*y2;
+    dot(ix,iy,9*s,'#fff');g.lineWidth=1.5*s;g.stroke();g.globalAlpha=1;
+    g.font=`${Math.round(11*s)}px ${FONT}`;g.textAlign='center';g.fillText(kind==='report'?'📨':kind==='msg'?'💬':'📋',ix,iy+0.5);g.textAlign='left';}
+  g.restore();}
 function overlays(t,list){
   const g=octx;g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,CW,CH);
   const s=Math.max(0.8,Math.min(1.15,0.75+zoomLv*0.15));const placed=[];
@@ -795,6 +813,11 @@ function overlays(t,list){
     const [x,y]=scr(cx,0.05,cy);g.font=`800 ${Math.round(10.5*s)}px ${FONT}`;
     const label=R.name+(R.en?'  ·  '+R.en:'');const w=g.measureText(label).width+14*s;
     rrect(x-w/2,y-9*s,w,18*s,9*s,'rgba(255,255,255,.9)',shade(R.color,0.4));g.fillStyle=shade(R.color,-0.3);g.fillText(label,x-w/2+7*s,y);}
+  // 지휘선: 맡긴 사람 ↔ 맡은 사람. 점선은 일이 가는 쪽으로 흐름 (지시 →, 보고 ←), SendMessage 는 분홍
+  for(const c of list){const a=c.data;if(c.user||!c.model||c.alpha<0.3||c.leaving)continue;
+    const boss=a.boss&&chars.get(a.boss);if(boss&&boss.model)drawLink(boss,c,a.link||'work',c.color,t,s);
+    if(a.to){const q=a.to.toLowerCase(),r=[...chars.values()].find(x=>x!==c&&x.model&&(x.id===a.to||x.data.name.toLowerCase().includes(q)));
+      if(r)drawLink(c,r,'msg',PAL.pink,t,s);}}
   const ordered=[...list].sort((a,b)=>scr(b.x,0,b.y)[1]-scr(a.x,0,a.y)[1]);
   for(const c of ordered){if(c.alpha<0.4||!c.model)continue;
     const [fx,fy]=scr(c.x,0,c.y),a=c.data;g.globalAlpha=Math.min(1,c.alpha);
@@ -805,6 +828,8 @@ function overlays(t,list){
     if(c.user){g.globalAlpha=1;continue;}
     let lines=[],sub='',kind='plain';const walking=c.path.length>0;
     if(c.leaving)lines=['👋 퇴근'];
+    else if(a.link==='report'){kind='say';lines=['📨 보고'];sub=(a.say||a.detail||'').replace(/^📨 보고 · /,'');}
+    else if(a.link==='order'){lines=['📋 지시 받음'];}
     else if(a.stuck&&!walking){kind='stuck';lines=['😣 막혔다… 다시 고민 중'];sub=a.detail.replace(/^😣 막힘 · /,'');}
     else if(a.busy&&!walking){kind='think';lines=['💭 고민 중'+'·'.repeat(1+Math.floor(t*2.5)%3)];sub=`${a.thinks||1}회 고민 중`;}
     else if(a.say&&!walking){g.font=`600 ${Math.round(11*s)}px ${FONT}`;lines=wrap(a.say,190*s,3);kind='say';}
@@ -874,7 +899,7 @@ function renderSide(){
     const init=a.sub?a.name.slice(0,1):'C';
     return `<div class="person" data-id="${a.id}" style="cursor:pointer" title="눌러서 이 직원 보기"><span class="av" style="background:${c?c.color:'#999'}">${esc(init)}</span><b>${esc(a.name)}</b>${chip}
       <span class="d${a.stuck?' stuck':''}">${esc(a.busy&&!a.stuck?`💭 고민 중 · ${a.thinks}회`:a.detail)}</span>
-      <span class="m">도구 ${a.tools}회 · ${agoShort(a.last)}</span></div>`;}).join('')||
+      <span class="m">${a.boss?`↳ ${esc((D.agents.find(x=>x.id===a.boss)||{}).name||'Claude')} 지시 · `:''}도구 ${a.tools}회 · ${agoShort(a.last)}</span></div>`;}).join('')||
       `<div class="kv">${cur?'지금은 아무도 출근해 있지 않아요':''}</div>`;
   // 활동 로그
   const lg=(D.logs[selected]||[]).slice().reverse();
@@ -896,11 +921,32 @@ $('follow').checked=follow;$('follow').onchange=e=>{setFollow(e.target.checked);
 setInterval(()=>{if(D.sessions.length)renderSide();},1000);
 // 범례
 $('legend').innerHTML=['library','dev','server','info','meeting','mydesk','lounge','elevator'].map(k=>{const R=ROOMS[k];
-  return `<div><i style="background:${R.color}"></i><b>${R.name}</b><span>${R.what}</span></div>`;}).join('');
+  return `<div><i style="background:${R.color}"></i><b>${R.name}</b><span>${R.what}</span></div>`;}).join('')+
+  `<div><i style="background:repeating-linear-gradient(90deg,${PAL.orange} 0 3px,transparent 3px 5px)"></i><b>지휘선</b><span>📋 지시 → · ← 📨 보고 · 💬 메시지</span></div>`;
 // 모드
 function setMode(m){const changed=mode!==m;mode=m;if(changed&&D.agents.length)applySnapshot(D);document.querySelectorAll('.mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
   try{localStorage.setItem('office-mode',m);}catch(e){}}
 document.querySelectorAll('.mode button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));setMode(mode);
+// 스킨: 조명과 사무실 재질 색을 바꿈 (사람 · Clawd 색은 그대로)
+const SKINS={
+  base:{sky:'#ffffff',ground:'#b9bdd0',hi:1.55,sun:'#fff6e8',si:2.1},
+  warm:{sky:'#fff0d6',ground:'#c99d76',hi:1.5,sun:'#ffc684',si:2.35},   // 늦은 오후 햇살
+};
+const HSL={h:0,s:0,l:0},WARM_TINT=new THREE.Color('#fff1d9');
+function warmColor(c){c.getHSL(HSL,THREE.SRGBColorSpace);
+  if(HSL.s<0.3){HSL.h=0.08;HSL.s=Math.min(0.5,HSL.s*0.5+0.22*(1-Math.abs(HSL.l-0.5)));}  // 회색 · 흰색 → 베이지 · 나무빛
+  else{const d=((0.07-HSL.h+1.5)%1)-0.5;if(Math.abs(d)<0.25)HSL.h=(HSL.h+d*0.18+1)%1;else HSL.s*=0.6;}  // 빨강~초록은 주황 쪽으로 조금, 파랑·보라는 차분하게
+  c.setHSL(HSL.h,HSL.s,HSL.l*0.98,THREE.SRGBColorSpace);return c.multiply(WARM_TINT);}
+let skin='base';try{skin=localStorage.getItem('office-skin')||'base';}catch(e){}
+function setSkin(k){skin=SKINS[k]?k:'base';const S=SKINS[skin];
+  hemi.color.set(S.sky);hemi.groundColor.set(S.ground);hemi.intensity=S.hi;sun.color.set(S.sun);sun.intensity=S.si;
+  const ms=new Set(MATS.values());world.traverse(o=>{if(o.isMesh)[].concat(o.material).forEach(m=>ms.add(m));});
+  for(const m of ms){if(!m.color)continue;if(m.userData.base===undefined)m.userData.base=m.color.getHex();
+    m.color.setHex(m.userData.base);if(skin==='warm')warmColor(m.color);}
+  document.documentElement.dataset.skin=skin;
+  document.querySelectorAll('.skin button').forEach(b=>b.classList.toggle('on',b.dataset.skin===skin));
+  try{localStorage.setItem('office-skin',skin);}catch(e){}}
+document.querySelectorAll('.skin button').forEach(b=>b.onclick=()=>setSkin(b.dataset.skin));setSkin(skin);
 
 // ───────── SSE ─────────
 function connect(){

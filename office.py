@@ -56,7 +56,8 @@ TAIL_BYTES = 512 * 1024       # 최근 파일을 처음 열 때 끝에서부터 
 TAIL_BYTES_OLD = 64 * 1024    # 오래된 파일은 제목만 얻을 정도로
 DONE_TO_LOUNGE = 20           # 응답이 끝난 뒤 라운지로 가기까지(초)
 QUIET_TO_LOUNGE = 120         # 진행 중인 도구 없이 조용하면 라운지로(초)
-SUB_LEAVE_AFTER = 6           # 서브에이전트 일 끝나고 퇴근까지(초)
+SUB_LEAVE_AFTER = 8           # 서브에이전트 일 끝나고(보고하고) 퇴근까지(초)
+ORDER_SHOW = 5                # 서브에이전트가 지시를 받았다고 보여 주는 시간(초)
 SUB_QUIET_LEAVE = 240         # 서브에이전트가 이만큼 조용하면 퇴근(초)
 GONE_AFTER = 30 * 60          # 메인 세션이 이만큼 조용하면 사무실 비움(초)
 THINK_TO_MEETING = 15         # 이만큼 넘게 고민하면 회의실로 가서 고민(초)
@@ -79,9 +80,10 @@ LIBRARY_TOOLS = {"Read", "Glob", "Grep", "LS", "NotebookRead"}
 WEB_TOOLS = {"WebFetch", "WebSearch", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool"}
 SERVER_TOOLS = {"Bash", "BashOutput", "KillShell", "KillBash", "Monitor", "PowerShell"}
 DEV_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-CALL_TOOLS = {"Task", "Agent", "AskUserQuestion", "SendMessage"}
+CALL_TOOLS = {"Task", "Agent", "AskUserQuestion", "SendMessage", "Workflow"}
+DELEGATE_TOOLS = {"Task", "Agent"}
 MEETING_TOOLS = {"TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet",
-                 "EnterPlanMode", "ExitPlanMode", "Skill", "SlashCommand"}
+                 "EnterPlanMode", "ExitPlanMode", "Skill", "SlashCommand", "TeamCreate", "TeamDelete"}
 
 
 def tool_place(name):
@@ -110,6 +112,11 @@ def short(text, n=60):
 
 def tool_detail(name, inp):
     label = name.split("__")[-1] if name.startswith("mcp__") else name
+    if isinstance(inp, dict) and name in DELEGATE_TOOLS:
+        return "📋 지시 · " + short(inp.get("description") or inp.get("prompt") or "", 50)
+    if isinstance(inp, dict) and name == "SendMessage":
+        to = inp.get("to") or inp.get("recipient") or "팀"
+        return f"📨 {short(str(to), 16)}에게 · " + short(str(inp.get("summary") or inp.get("message") or ""), 40)
     if isinstance(inp, dict):
         for k in ("description", "file_path", "notebook_path", "pattern", "command",
                   "query", "url", "skill", "subject", "question", "prompt", "path"):
@@ -232,6 +239,7 @@ class Agent:
         self.thinks = 0
         self.pending = {}
         self.tasks = []           # 메인 에이전트가 맡긴 Task: (prompt, 설명, 타입)
+        self.msg_to = ""          # SendMessage 로 말을 거는 상대
         self.tools = 0
         self.first_seen = time.time()
 
@@ -399,7 +407,9 @@ class Watcher:
                     a.done = a.stuck = a.busy = False
                     a.tools += 1
                     used_tool = True
-                    if name in ("Task", "Agent"):
+                    if name == "SendMessage":
+                        a.msg_to = str(inp.get("to") or inp.get("recipient") or "")
+                    if name in DELEGATE_TOOLS:
                         a.tasks.append((str(inp.get("prompt", ""))[:300],
                                         str(inp.get("description", "")),
                                         str(inp.get("subagent_type", "general-purpose"))))
@@ -436,7 +446,11 @@ class Watcher:
                 continue
             t = it.get("type")
             if t == "tool_result":
-                a.pending.pop(it.get("tool_use_id"), None)
+                done_tool = a.pending.pop(it.get("tool_use_id"), None)
+                if done_tool == "SendMessage":
+                    a.msg_to = ""
+                elif done_tool in DELEGATE_TOOLS and not it.get("is_error"):
+                    self._log(a, ts, "📨 서브에이전트 보고 받음")
                 if not a.busy:
                     a.thinks += 1
                     a.busy_since = ts
@@ -510,6 +524,9 @@ class Watcher:
             if age >= GONE_AFTER:
                 continue
             room, pose, detail = a.room, a.pose, a.detail
+            waiting = sum(1 for n in a.pending.values() if n in DELEGATE_TOOLS)
+            if waiting >= 2 and len(a.pending) == waiting:
+                detail = f"📋 {waiting}명에게 맡기고 기다리는 중"
             if not a.pending and not a.busy and ((a.done and age > DONE_TO_LOUNGE) or age > QUIET_TO_LOUNGE):
                 room, pose = "lounge", "coffee"
                 detail = "☕ 다음 지시 기다리는 중" if a.done else "☕ 쉬는 중"
@@ -598,6 +615,8 @@ class Watcher:
             })
             if not present:
                 continue
+            main_w = next((w for w in workers if not w.get("isSub")), None)
+            boss = "r" + hashlib.md5(f"{sid}/{main_w.get('id')}".encode("utf-8")).hexdigest()[:9] if main_w else ""
             for w in workers:
                 is_sub = bool(w.get("isSub"))
                 if is_sub and age > QUIET_TO_LOUNGE:
@@ -618,6 +637,9 @@ class Watcher:
                     "busy": mood == "think" and room != "lounge", "stuck": mood == "stuck",
                     "thinks": 1, "tools": w.get("tools") or 0, "thinkSince": round(w_at, 1),
                     "last": round(max(w_at, at), 1), "since": round(w_at, 1),
+                    "boss": boss if is_sub else "",
+                    "link": ("report" if detail.startswith("📨 보고") else "order" if mood == "listen" else "work") if is_sub else "",
+                    "to": "",
                 })
             logs[sess_id] = [{"t": round((l.get("at") or 0) / 1000, 1), "who": l.get("who") or "", "sub": l.get("who") != "Claude",
                               "text": l.get("text") or "", "kind": l.get("kind") or "tool"}
@@ -634,6 +656,10 @@ class Watcher:
             "stuck": a.stuck and room != "lounge",
             "thinks": a.thinks, "tools": a.tools, "thinkSince": round(a.busy_since, 1),
             "last": round(a.last, 1), "since": round(a.first_seen, 1),
+            # 지휘: 누구 지시로 일하는지, 막 지시를 받았는지(order) · 일하는지(work) · 보고하는지(report)
+            "boss": session_id if a.is_sub else "",
+            "link": ("report" if a.done else "order" if now - a.first_seen < ORDER_SHOW else "work") if a.is_sub else "",
+            "to": a.msg_to if "SendMessage" in a.pending.values() else "",
         }
 
     def loop(self):

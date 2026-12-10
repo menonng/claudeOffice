@@ -46,7 +46,7 @@ test('클라우드 세션은 office.py 를 띄우지 않고 상태를 중계로 
   })
   const sent: { url: string; method?: string; body?: string }[] = []
   on('http.fetch', (_, e) => {
-    sent.push({ url: e.url, method: e.init?.method, body: e.init?.body })
+    sent.push({ url: e.url, method: e.init?.method, body: typeof e.init?.body === 'string' ? e.init.body : undefined })
     return { value: { status: 200, ok: true, headers: {}, text: '{}' } }
   })
   let spawned = 0
@@ -70,5 +70,29 @@ test('클라우드 세션은 office.py 를 띄우지 않고 상태를 중계로 
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /클라우드 → 내 컴퓨터 3D 사무실 보내는 중/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('일을 맡기면 지시로, 서브에이전트가 끝나면 보고로 보임', async ($, on) => {
+  on('clock.now', () => ({ value: 1_000 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.after', () => ({ value: undefined }))
+  mock.env(on, {})
+  on('command.register', () => ({ value: { command: 'office' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: '{}' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  on('turn.start', () => ({ turnId: 't1' }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+
+  await $.session.start({ cwd: '/srv/biomes', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Agent', description: '해안선 엔진', prompt: '해안선 엔진을 구현해 주세요', subagent_type: 'general-purpose' })
+  await $.turn.start({ agentId: 'a1', turnId: 't1', text: '해안선 엔진을 구현해 주세요' })
+  await $.turn.complete({ agentId: 'a1', turnId: 't1', durationMs: 0, reason: 'answer', answer: '해안선 엔진 완성', isAborted: false })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /📋 지시 · 해안선 엔진/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /📨 보고 · 해안선 엔진 완성/ })).toBeDefined()
   await ui.unmount()
 })
