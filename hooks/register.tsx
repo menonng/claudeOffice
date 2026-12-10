@@ -11,11 +11,13 @@ const PORT = '8765' // office.py 의 기본 포트
 const URL = `http://127.0.0.1:${PORT}`
 const CHECK_EVERY = 30_000 // 서버가 살아 있는지 (다른 세션이 띄운 서버가 꺼지면 이어받음)
 const DONE_TO_LOUNGE = 20_000 // 응답이 끝나고 라운지로 가기까지
-const SUB_LEAVE = 4_000 // 서브에이전트가 일을 마치고 퇴근하기까지
+const SUB_LEAVE = 8_000 // 서브에이전트가 일을 마치고(보고하고) 퇴근하기까지
 const LOG_KEEP = 40
 const THINK_TO_MEETING = 15_000 // 이만큼 넘게 고민하면 회의실로 (office.py 와 같은 규칙)
 const MEETING_THINKERS = 3 // 이만큼 이상 함께 고민하면 다 같이 회의실로
 const PUSH_EVERY = 1_000 // 클라우드 세션: 중계로 상태를 올리는 최소 간격
+// 클라우드 세션은 내 컴퓨터 브라우저를 열 수 없으니, 중계를 직접 읽는 웹 사무실(GitHub Pages) 링크를 줌
+const VIEWER = 'https://menonng.github.io/claudeOffice/'
 
 const AGENT_TYPE_KO: Record<string, string> = {
   'general-purpose': '범용', Explore: '탐색', Plan: '설계', 'claude-code-guide': '가이드', 'statusline-setup': '설정',
@@ -33,6 +35,7 @@ let python = ''
 let isCloud = false
 let relay: string | null = null
 let cloudId = ''
+let viewerLink = '' // 웹 사무실 + #relay=<중계 주소> (주소 뒤 # 부분은 서버로 가지 않음)
 let project = ''
 let title = ''
 let pushQueued = false
@@ -60,7 +63,7 @@ function push($: EngineInterface) {
     try {
       const r = await $.http.fetch(`${relay}/sessions/${cloudId}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body })
       if (!r.ok) await setServer($, 'failed', `중계가 거부했어요 (${r.status}). 주소의 비밀 키와 DB 규칙을 확인해 주세요`)
-      else if ((await read($, server)).state !== 'running') await setServer($, 'running', '내 컴퓨터의 3D 사무실로 보내는 중')
+      else if ((await read($, server)).state !== 'running') await setServer($, 'running', '3D 사무실로 보내는 중')
     } catch {
       await setServer($, 'failed', '중계에 연결하지 못했어요. 클라우드 환경의 네트워크 허용 도메인에 중계 주소를 넣어 주세요')
     }
@@ -168,8 +171,10 @@ export const register: Register = on => {
       // 클라우드 컨테이너에서 띄운 office.py 는 내 컴퓨터에서 볼 수 없으니, 중계로만 보냄
       const url = await $.env.get('OFFICE_RELAY')
       relay = url ? url.replace(/\/+$/, '') : null
+      const viewer = (await $.env.get('OFFICE_VIEWER')) || VIEWER
+      viewerLink = relay ? `${viewer.replace(/#.*$/, '')}#relay=${encodeURIComponent(relay)}` : ''
       cloudId = (await $.env.get('CLAUDE_CODE_REMOTE_SESSION_ID')) || `cloud-${await $.clock.now()}`
-      await setServer($, relay ? 'starting' : 'stopped', relay ? '내 컴퓨터의 3D 사무실로 보내는 중' : '클라우드 세션이에요. OFFICE_RELAY 를 설정하면 내 컴퓨터의 3D 사무실에 보여요')
+      await setServer($, relay ? 'starting' : 'stopped', relay ? '3D 사무실로 보내는 중' : '클라우드 세션이에요. OFFICE_RELAY 를 설정하면 3D 사무실에 보여요')
       push($)
     } else if (e.isInteractive) {
       void ensureServer($, true)
@@ -191,7 +196,13 @@ export const register: Register = on => {
 
   on('command.run', { command: 'office' }, async $ => {
     await $.ui.open({ id: PANE, title: TITLE })
-    if (isCloud) return { text: relay ? '클라우드 세션 상태를 내 컴퓨터의 3D 사무실로 보내는 중이에요.' : '클라우드 세션이에요. OFFICE_RELAY 를 설정하면 내 컴퓨터의 3D 사무실에 보여요.' }
+    if (isCloud) {
+      return {
+        text: relay
+          ? `3D 사무실을 이 링크로 열어 주세요 (브라우저 · 휴대폰 어디서나):\n${viewerLink}\n링크에 중계 비밀 키가 들어 있으니 남에게 보내지 마세요. 내 컴퓨터에서 office.py 를 켜 두었다면 그쪽(${URL})에도 보여요.`
+          : '클라우드 세션이에요. 클라우드 환경에 OFFICE_RELAY 를 설정하면 /office 가 3D 사무실 링크를 줘요.',
+      }
+    }
     await ensureServer($, false)
     const opened = await openBrowser($)
     return { text: opened ? `3D 사무실을 열었어요: ${URL}` : `브라우저를 열지 못했어요. 주소창에 ${URL} 를 넣어 주세요.` }
@@ -290,8 +301,9 @@ export const register: Register = on => {
         set(w, now, 'mydesk', 'talk', said ? '💬 ' + said : '💬 보고')
         if (said) log(o, now, w, short(e.answer, 110), 'say')
       } else {
-        set(w, now, 'elevator', 'rest', '👋 퇴근')
-        if (said) log(o, now, w, short(e.answer, 110), 'say')
+        // 서브에이전트: 맡긴 사람에게 보고하고 잠시 뒤 퇴근
+        set(w, now, 'mydesk', 'talk', '📨 보고 · ' + (said || '완료'))
+        log(o, now, w, '📨 보고 · ' + (short(e.answer, 100) || '완료'), 'say')
       }
     })
     if (agentId === undefined) {
@@ -309,7 +321,7 @@ export const register: Register = on => {
 
   // 패널: 3D 사무실 주소와 상태, 지금 일하는 사람들, 최근 활동 (글자만)
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Link } = $.ui.resolve(e)
     const o = await read($, office)
     const srv = await read($, server)
     const now = await $.clock.now()
@@ -325,7 +337,10 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap="sm">
         {isCloud ? (
-          <Text color={stateColor} bold>● ☁ 클라우드 → 내 컴퓨터 3D 사무실 {stateText}</Text>
+          <Box flexDirection="row" gap="sm" alignItems="center">
+            <Text color={stateColor} bold>● ☁ 클라우드 → 3D 사무실 {stateText}</Text>
+            {viewerLink ? <Link href={viewerLink} label="🔗 3D 사무실 열기" /> : null}
+          </Box>
         ) : (
           <Box flexDirection="row" gap="sm" alignItems="center">
             <Text color={stateColor} bold>● 3D 사무실 {stateText}</Text>

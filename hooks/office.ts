@@ -22,9 +22,9 @@ export const ROOMS: Record<Room, RoomDef> = {
 const LIBRARY_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead'])
 const WEB_TOOLS = new Set(['WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
 const SERVER_TOOLS = new Set(['Bash', 'BashOutput', 'KillShell', 'KillBash', 'Monitor', 'PowerShell'])
-const CALL_TOOLS = new Set(['Task', 'Agent', 'AskUserQuestion', 'SendMessage'])
+const CALL_TOOLS = new Set(['Task', 'Agent', 'AskUserQuestion', 'SendMessage', 'Workflow'])
 const MEETING_TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet',
-  'EnterPlanMode', 'ExitPlanMode', 'Skill', 'SlashCommand'])
+  'EnterPlanMode', 'ExitPlanMode', 'Skill', 'SlashCommand', 'TeamCreate', 'TeamDelete'])
 
 export function toolRoom(name: string): Room {
   if (LIBRARY_TOOLS.has(name)) return 'library'
@@ -45,6 +45,11 @@ const base = (p: string) => p.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || p
 
 export function toolDetail(name: string, input: Record<string, unknown>): string {
   const label = name.startsWith('mcp__') ? name.split('__').pop() || name : name
+  if (name === 'Agent' || name === 'Task') return '📋 지시 · ' + short(input.description || input.prompt, 40)
+  if (name === 'SendMessage') {
+    const to = typeof input.to === 'string' ? input.to : typeof input.recipient === 'string' ? input.recipient : '팀'
+    return `📨 ${short(to, 16)}에게 · ${short(input.summary || input.message, 30)}`
+  }
   for (const k of ['description', 'file_path', 'notebook_path', 'pattern', 'command', 'query', 'url', 'skill', 'subject', 'prompt', 'path']) {
     const v = input[k]
     if (typeof v === 'string' && v.trim()) {
