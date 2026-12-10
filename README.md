@@ -4,7 +4,7 @@ Claude Code가 지금 뭘 하고 있는지 **3D 사무실**로 실시간으로 �
 
 - `~/.claude/projects/**/*.jsonl`(Claude Code 세션 기록)을 tail 해서 SSE(`/events`)로 브라우저에 보냅니다.
 - Claude Code 자체는 건드리지 않고, **토큰을 전혀 쓰지 않습니다.**
-- 서버는 파이썬 표준 라이브러리만 씁니다. 화면은 three.js(WebGL)이며 `vendor/`에 함께 들어 있어 인터넷 없이도 돌아갑니다.
+- 서버는 파이썬 표준 라이브러리만 씁니다. 화면은 three.js(WebGL)이며 `vendor/` · `assets/` 에 함께 들어 있어 인터넷 없이도 돌아갑니다.
 
 ## 실행
 
@@ -44,7 +44,12 @@ python office.py --root D:/somewhere/.claude/projects --user VSM
   - 다른 세션 폴더 안쪽에서 연 세션, 같은 저장소의 worktree(`.claude/worktrees/…` 등), 같은 저장소의 클라우드 세션(제목 앞 ☁)도 그 층에 모입니다
   - 세션은 처음 연 폴더로 층이 정해져, 도중에 하위 폴더로 `cd` 해도 옮기지 않습니다
 - 오른쪽 **사무실 사람들**에서 직원을 누르면 카메라가 따라갑니다
-- 오른쪽 아래 **☀️ 기본 / 🌅 따뜻하게** 스킨: 따뜻하게는 늦은 오후 햇살과 나무·베이지 톤 사무실 (사람 · Clawd 색은 그대로)
+- 오른쪽 아래 **테마** 버튼 3개는 각각 켜고 끌 수 있고, 함께 켜도 됩니다 (마지막 선택은 브라우저에 기억)
+  - 🪵 **목재**: 호두나무 바닥 · 벽 아래 나무 판넬 · 나무 살 칸막이. 개발실이 긴 원목 벤치 책상 하나로 바뀌고, 회의실은 원탁 + 나무 의자 8개, 라운지는 긴 식탁과 벤치가 있는 카페테리아, 엘리베이터 홀에 코트걸이
+  - 🛋️ **안락**: 늦은 오후 햇살 · 커튼 · 화분 벽 · 액자. 회의실은 소파와 안락의자를 러그 위에 둘러 놓은 거실, 자료실은 독서 의자와 스탠드, 개발실은 두 덩어리 섬(pod) 책상, 라운지는 불이 일렁이는 벽난로 앞 소파
+  - 🎄 **크리스마스**: 복도에 트리와 둘레를 도는 기차 · 선물 상자, 벽 위 갈란드 전구가 깜빡이고, 창밖엔 눈 내리는 마당(눈사람 · 순록 썰매 · 눈 덮인 나무 · 가로등), 회의실 케이크, 모두 산타 모자 (안락과 함께 켜면 벽난로에 양말)
+  - 안락이 가장 우선이고 그다음 목재입니다 (둘 다 켜면 배치는 안락, 크리스마스는 어느 쪽 위에도 얹힘)
+- 오른쪽 아래 **✨**: 가구가 바닥 · 벽과 닿는 곳의 부드러운 그늘(AO)과 계단 현상 줄이기. 컴퓨터가 버거워하면(프레임이 느리면) 스스로 꺼지고, 다시 누르면 켜집니다
 - 오른쪽 아래 버튼으로 **사람 / 마스코트(Clawd)** 모드 전환 — 마스코트 모드에서 Claude와 서브에이전트는 Claude Code 마스코트 Clawd로 바뀌고(서브에이전트는 조금 작고 머리에 색 명찰), '나'는 사람 그대로
   - Clawd는 몸이 커서 의자에 앉지 않고, 가구·벽과 겹치지 않는 자리에 서서 일합니다(그 자리 의자는 치움)
   - 일할 땐 가구 쪽을, 고민할 땐 두리번, 막히면 이쪽을, 보고할 땐 나를, 라운지에선 서로를 봅니다
@@ -65,12 +70,18 @@ python office.py --root D:/somewhere/.claude/projects --user VSM
 
 - 채팅 옆 **Claude Office** 패널: 3D 사무실 주소와 상태, 지금 일하는 사람(방 · 하는 일), 최근 활동 4줄 (글자만)
 - `/office`: 패널을 열고 3D 사무실을 브라우저에 다시 엶 (데스크톱 앱에서는 앱의 브라우저 창에 주소를 넣어 채팅 옆에 둘 수 있음)
-- 파이썬(`python3` · `python` · `py` 중 있는 것)이 필요합니다. 내 컴퓨터에서 도는 세션(CLI · 데스크톱)에서만 볼 수 있고, 클라우드 세션은 서버가 클라우드에 떠서 보이지 않습니다
+- 파이썬(`python3` · `python` · `py` 중 있는 것)이 필요합니다. 클라우드 세션에서는 `/office` 가 아래 **웹 사무실** 링크를 줍니다
 - 패널 안에 3D 를 그대로 넣지 않는 이유: mod 패널은 스크립트를 실행하지 않아 WebGL 을 그릴 수 없습니다
 
 ## 클라우드 세션도 보기 (선택)
 
-claude.ai/code 의 클라우드 세션은 기록이 클라우드에 있어 그대로는 안 보입니다. 클라우드 세션의 mod 가 상태(누가 · 어느 방 · 무엇을, 짧은 한 줄)를 **Firebase 실시간 DB** 로 올리고, 내 컴퓨터의 `office.py` 가 그것을 실시간으로 받아 같은 저장소 층에 **☁ 세션**으로 보여줍니다. 파일 내용은 보내지 않습니다.
+claude.ai/code 의 클라우드 세션은 기록이 클라우드에 있어 그대로는 안 보입니다. 클라우드 세션의 mod 가 상태(누가 · 어느 방 · 무엇을, 짧은 한 줄)를 **Firebase 실시간 DB** 로 올리고, 그것을 두 곳에서 실시간으로 볼 수 있습니다. 파일 내용은 보내지 않습니다.
+
+- **웹 사무실** (설치 없음): 클라우드 세션에서 `/office` 를 치면 `https://menonng.github.io/claudeOffice/#relay=…` 링크가 나옵니다. 브라우저 · 휴대폰 어디서 열어도 3D 사무실이 뜨고 클라우드 세션들이 보입니다. 채팅 옆 패널의 **🔗 3D 사무실 열기** 도 같은 링크
+  - 링크 `#` 뒤에 중계 주소(비밀 키 포함)가 들어 있으니 남에게 보내지 마세요. 한 번 열면 그 브라우저에 기억되고 주소창에서는 지워집니다 (화면 오른쪽 정보의 **바꾸기** 로 지움)
+  - `#` 뒤는 서버로 보내지지 않아 GitHub Pages 에는 키가 남지 않고, 브라우저가 Firebase 에 바로 접속합니다
+  - 직접 올린 사본을 쓰려면 클라우드 환경 변수 `OFFICE_VIEWER` 에 그 주소를 넣으세요
+- **내 컴퓨터의 `office.py`**: 아래 3번처럼 `OFFICE_RELAY` 를 넣어 두면 로컬 세션과 함께 같은 저장소 층에 **☁ 세션**으로 보입니다
 
 1. **Firebase 실시간 DB 만들기 (무료)**
    - https://console.firebase.google.com → 프로젝트 추가
@@ -102,17 +113,26 @@ claude.ai/code 의 클라우드 세션은 기록이 클라우드에 있어 그�
    ```
    이 저장소가 비공개면 클라우드 세션이 받아오지 못하니, 공개로 바꾸거나 클라우드 환경이 이 저장소에 접근할 수 있어야 합니다.
 
-클라우드 세션 패널 맨 위에 `☁ 클라우드 → 내 컴퓨터 3D 사무실 보내는 중` 이 뜨면 연결된 것입니다. 못 보내면 그 아래 줄에 이유가 나옵니다.
+클라우드 세션 패널 맨 위에 `☁ 클라우드 → 3D 사무실 보내는 중` 이 뜨면 연결된 것입니다. 못 보내면 그 아래 줄에 이유가 나옵니다.
 
 ## 파일
 
 ```
 office.py              서버 (tail + SSE, 클라우드 세션 중계 받기)
-office.html            3D 화면
+office.html            3D 화면 (office.py 없이 웹 사무실로도 동작)
+index.html · .nojekyll GitHub Pages 입구 (office.html 로 넘김)
 vendor/three.*.js      three.js r186 (MIT, vendor/three-LICENSE.txt)
+vendor/jsm/            three.js 애드온: GLTFLoader · GTAO · RoomEnvironment 등 (MIT)
+assets/models/         테마 가구 모델 (CC0): Kenney Furniture · Holiday Kit, KayKit Furniture Bits (Kay Lousberg)
 .claude-plugin/        mod 매니페스트(plugin.json)와 마켓플레이스(marketplace.json)
 hooks/register.tsx     mod: 3D 사무실 자동 실행, 세션 이벤트로 상태 패널
 hooks/office.ts        mod: 도구 → 구역 매핑 (office.py 와 같은 규칙)
 hooks/office.test.tsx  mod 테스트 (claude plugin test .)
 types/index.d.ts       mod 의 $.state 계약
 ```
+
+## 만든 재료
+
+- [three.js](https://threejs.org) r186 과 애드온 (MIT)
+- [Kenney](https://kenney.nl) Furniture Kit · Holiday Kit (CC0)
+- [KayKit](https://kaylousberg.com) Furniture Bits by Kay Lousberg (CC0)

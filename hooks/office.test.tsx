@@ -68,8 +68,13 @@ test('클라우드 세션은 office.py 를 띄우지 않고 상태를 중계로 
   expect(body.workers[0].room).toBe('server')
   expect(body.workers[0].detail).toBe('Bash · 테스트 실행')
 
+  // 클라우드에선 내 컴퓨터 브라우저를 못 여니, /office 와 패널이 웹 사무실 링크(중계 주소는 # 뒤)를 줌
+  const link = 'https://menonng.github.io/claudeOffice/#relay=' + encodeURIComponent('https://example-rtdb.firebasedatabase.app/KEY_abcdefghijklmnopqrstuvwxyz')
+  const res = await $.command.run({ command: 'office', args: '' })
+  expect(res.text).toContain(link)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /클라우드 → 내 컴퓨터 3D 사무실 보내는 중/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /클라우드 → 3D 사무실 보내는 중/ })).toBeDefined()
+  expect(await ui.find({ type: 'Link', href: link })).toBeDefined()
   await ui.unmount()
 })
 

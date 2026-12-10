@@ -39,6 +39,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import datetime, timezone
@@ -48,6 +49,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 HTML_FILE = HERE / "office.html"
 THREE_VERSION = "0.186.1"      # vendor/ 에 함께 넣은 three.js 버전
+STATIC_TYPES = {"js": "text/javascript; charset=utf-8", "glb": "model/gltf-binary", "gltf": "model/gltf+json",
+                "bin": "application/octet-stream", "png": "image/png", "txt": "text/plain; charset=utf-8"}
 
 LIST_WINDOW = 3 * 24 * 3600   # 사이드바(층별 안내)에 올릴 세션: 최근 3일
 MAX_SESSIONS = 40             # 그중 최신 N개만
@@ -563,6 +566,29 @@ class Watcher:
         """Firebase 스트리밍의 put/patch 한 건을 반영. path 는 /sessions 아래 경로"""
         parts = [p for p in (path or "/").split("/") if p]
         with self.remote_lock:
+            if event == "patch" and isinstance(data, dict) and len(parts) > 1:   # 깊은 patch: 그 자리에 합침
+                node = self.remote
+                for key in parts:
+                    if isinstance(node, list):
+                        i = int(key)
+                        if i >= len(node):
+                            return
+                        if not isinstance(node[i], (dict, list)):
+                            node[i] = {}
+                        node = node[i]
+                    else:
+                        if not isinstance(node.get(key), (dict, list)):
+                            node[key] = {}
+                        node = node[key]
+                for k, v in data.items():
+                    if isinstance(node, list):
+                        if int(k) < len(node):
+                            node[int(k)] = v
+                    elif v is None:
+                        node.pop(k, None)
+                    else:
+                        node[k] = v
+                return
             if not parts:
                 if event == "put":
                     self.remote = dict(data) if isinstance(data, dict) else {}
@@ -747,14 +773,27 @@ def make_handler(watcher, user):
                 self._send(self._payload(watcher.snapshot).encode("utf-8"), "application/json; charset=utf-8")
             elif route == "/events":
                 self._sse()
-            elif route.startswith("/vendor/") and route.endswith(".js") and "/" not in route[8:]:
-                f = HERE / "vendor" / route[8:]
-                if f.is_file():
-                    self._send(f.read_bytes(), "text/javascript; charset=utf-8", cache=True)
-                else:  # vendor 폴더가 없으면 CDN 으로 (인터넷 필요)
-                    self.send_response(302)
-                    self.send_header("Location", f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/build/{route[8:]}")
-                    self.end_headers()
+            elif route.startswith(("/vendor/", "/assets/")):
+                self._static(urllib.parse.unquote(route))
+            else:
+                self.send_error(404)
+
+        def _static(self, route):
+            """vendor/ (three.js · 애드온) 와 assets/ (3D 모델) 의 파일. 그 폴더 밖으로는 못 나감"""
+            ext = route.rsplit(".", 1)[-1].lower() if "." in route else ""
+            ctype = STATIC_TYPES.get(ext)
+            base = (HERE / route.split("/")[1]).resolve()
+            f = (HERE / route.lstrip("/")).resolve()
+            if not ctype or (f != base and base not in f.parents):
+                self.send_error(404)
+            elif f.is_file():
+                self._send(f.read_bytes(), ctype, cache=True)
+            elif route.startswith("/vendor/") and ext == "js":   # vendor 폴더가 없으면 CDN 으로 (인터넷 필요)
+                rest = route[len("/vendor/"):]
+                path = f"examples/jsm/{rest[4:]}" if rest.startswith("jsm/") else f"build/{rest}"
+                self.send_response(302)
+                self.send_header("Location", f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/{path}")
+                self.end_headers()
             else:
                 self.send_error(404)
 
